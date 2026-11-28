@@ -679,9 +679,13 @@
     </footer>
 
     <script>
-        const SUPABASE_URL = "https://nmmshjdknmuzpgpquwec.supabase.co";
-        const SUPABASE_KEY = "sb_publishable_PCxlxywY7W6K3TmMrSnSsw_NPXKugoZ";
-        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const GW_URL = "https://csutspaxezmjbqynpprt.supabase.co/functions/v1/portal-gateway";
+        const GW_KEY = "sb_publishable_i76vLYFHz3RJXDsV_HwBzA_5db5M9bG";
+        async function gw(action, extra) {
+            const res = await fetch(GW_URL, { method: "POST", headers: { "Content-Type": "application/json", "apikey": GW_KEY }, body: JSON.stringify(Object.assign({ action: action }, extra || {})) });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+        }
 
         const DEFAULT_LOGO = "https://i.imgur.com/p2qZOL5.png";
         let EVENTS = [];
@@ -738,8 +742,7 @@
         // ── DATA ──
         async function syncData() {
             try {
-                const { data, error } = await _supabase.from('portal_config').select('*');
-                if (error) throw error;
+                const data = (await gw('get')).rows;
 
                 const config = {};
                 (data || []).forEach(row => config[row.key] = row.value);
@@ -1090,24 +1093,11 @@
 
         // ── ANALYTICS (same counters the portal admin panel reports) ──
         async function trackPageView() {
-            try {
-                const { data } = await _supabase.from('portal_config').select('value').eq('key', 'PageViews').maybeSingle();
-                const current = data ? (parseInt(data.value) || 0) : 0;
-                if (data) await _supabase.from('portal_config').update({ value: (current + 1).toString() }).eq('key', 'PageViews');
-                else await _supabase.from('portal_config').insert([{ key: 'PageViews', value: '1' }]);
-            } catch (e) { console.warn('Tracking blocked', e); }
+            try { await gw('view'); } catch (e) { console.warn('Tracking blocked', e); }
         }
 
         async function trackLinkClick(idx) {
-            try {
-                const { data } = await _supabase.from('portal_config').select('value').eq('key', 'LinksJson').single();
-                if (!data) return;
-                const fresh = JSON.parse(data.value || '[]');
-                if (fresh[idx]) {
-                    fresh[idx].clicks = (fresh[idx].clicks || 0) + 1;
-                    await _supabase.from('portal_config').update({ value: JSON.stringify(fresh) }).eq('key', 'LinksJson');
-                }
-            } catch (e) { console.warn('Click tracking blocked', e); }
+            try { await gw('click', { idx: idx }); } catch (e) { console.warn('Click tracking blocked', e); }
         }
     </script>
 </body>
